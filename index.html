@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <title>ZGŁOŚ – prototyp aplikacji</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <style>
+    body {
+      background: radial-gradient(circle at top, #e0f2fe 0, #f9fafb 45%, #e5e7eb 100%);
+    }
+    .app-shell {
+      max-width: 420px;
+      height: 820px;
+      margin: 20px auto;
+      border-radius: 40px;
+      border: 10px solid #111827;
+      overflow: hidden;
+      background: #f9fafb;
+      box-shadow: 0 25px 60px rgba(15, 23, 42, 0.45);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .screen {
+      display: none;
+      height: 100%;
+    }
+    .screen-active {
+      display: flex;
+      flex-direction: column;
+    }
+    #map {
+      height: 260px;
+      border-radius: 20px;
+      overflow: hidden;
+    }
+    .fab {
+      position: absolute;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #2563eb, #22c55e);
+      color: white;
+      padding: 14px 32px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 16px;
+      box-shadow: 0 18px 40px rgba(37, 99, 235, 0.6);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      border: none;
+    }
+    .fab span {
+      font-size: 20px;
+    }
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 30;
+    }
+    .modal-backdrop.active {
+      display: flex;
+    }
+    .modal-sheet {
+      background: #f9fafb;
+      width: 100%;
+      max-width: 420px;
+      border-radius: 24px 24px 0 0;
+      padding: 18px 18px 24px;
+      box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.4);
+    }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      color: #4b5563;
+      font-weight: 500;
+    }
+    .pill {
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      border: 1px solid #e5e7eb;
+      cursor: pointer;
+    }
+    .pill-active {
+      background: #dbeafe;
+      border-color: #2563eb;
+      color: #1d4ed8;
+      font-weight: 600;
+    }
+    .chip {
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-weight: 500;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center px-2">
+
+<div class="app-shell">
+  <!-- Top bar -->
+  <div class="px-5 pt-4 pb-2 flex items-center justify-between bg-white/80 backdrop-blur-sm border-b border-slate-200">
+    <div>
+      <div class="text-xs text-slate-500 font-medium">Aplikacja społeczna</div>
+      <div class="text-lg font-bold text-slate-900 tracking-tight flex items-center gap-1">
+        ZGŁOŚ <span class="text-blue-600 text-xl">•</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="chip">Prototyp MVP</span>
+    </div>
+  </div>
+
+  <!-- NAV TABS -->
+  <div class="px-4 pt-2 pb-3 flex gap-2 text-xs font-medium text-slate-500">
+    <button id="tab-map" class="pill pill-active flex-1 justify-center flex items-center gap-1">
+      <span>Mapa</span>
+    </button>
+    <button id="tab-health" class="pill flex-1 justify-center flex items-center gap-1">
+      <span>Książeczka pupila</span>
+    </button>
+    <button id="tab-vet" class="pill flex-1 justify-center flex items-center gap-1">
+      <span>Weterynarz / Służby</span>
+    </button>
+  </div>
+
+  <!-- SCREENS WRAPPER -->
+  <div class="flex-1 relative overflow-hidden">
+
+    <!-- MAP SCREEN -->
+    <div id="screen-map" class="screen screen-active">
+      <div class="px-4 pt-1 pb-24 space-y-3 overflow-y-auto">
+        <!-- Map card -->
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-semibold text-blue-600 uppercase tracking-wide">Mapa zdarzeń</div>
+              <div class="text-sm font-bold text-slate-900">Zwierzęta w Twojej okolicy</div>
+            </div>
+            <div class="flex gap-1">
+              <span class="badge bg-blue-50 text-blue-700 border border-blue-100">Domowe</span>
+              <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-100">Dzikie</span>
+              <span class="badge bg-amber-50 text-amber-700 border border-amber-100">Koty wolno żyjące</span>
+            </div>
+          </div>
+          <div id="map"></div>
+          <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+            <div class="flex gap-2 items-center">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-red-500"></span>Potrącone</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-500"></span>Zaginione</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-500"></span>Dzikie</span>
+            </div>
+            <span class="text-[10px] italic">Dane przykładowe – tryb demo</span>
+          </div>
+        </div>
+
+        <!-- Quick wild report -->
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Szybkie zgłoszenie</div>
+              <div class="text-sm font-bold text-slate-900">Stado dzikich zwierząt</div>
+            </div>
+            <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-100">Anonimowo</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 mb-3 text-xs">
+            <button class="bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-xl py-2 flex flex-col items-center gap-1"
+                    onclick="selectQuickSpecies('Dzik')">
+              <span class="text-lg">🐗</span>
+              <span>Dziki</span>
+            </button>
+            <button class="bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-xl py-2 flex flex-col items-center gap-1"
+                    onclick="selectQuickSpecies('Sarna')">
+              <span class="text-lg">🦌</span>
+              <span>Sarny</span>
+            </button>
+            <button class="bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-xl py-2 flex flex-col items-center gap-1"
+                    onclick="selectQuickSpecies('Kot wolno żyjący')">
+              <span class="text-lg">🐈</span>
+              <span>Koty</span>
+            </button>
+          </div>
+          <label class="text-[11px] text-slate-500">Liczba osobników</label>
+          <input id="quickCount" type="range" min="1" max="20" value="3" class="w-full" />
+          <div id="quickCountLabel" class="text-center text-sm font-semibold text-emerald-700 mt-1">3 osobniki</div>
+          <button
+            class="mt-3 w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold py-2.5 rounded-xl flex items-center justify-center gap-2"
+            onclick="submitQuickWildReport()">
+            <span>Wyślij anonimowe zgłoszenie</span>
+          </button>
+        </div>
+
+        <!-- Info card -->
+        <div class="bg-blue-50 border border-blue-100 rounded-2xl p-3 text-xs text-slate-700 flex gap-2">
+          <div class="text-xl">ℹ️</div>
+          <div>
+            <div class="font-semibold text-blue-900 mb-1">ZGŁOŚ – aplikacja z misją</div>
+            <p>
+              Ten prototyp pokazuje, jak właściciele, świadkowie zdarzeń, weterynarze i służby mogą współpracować,
+              aby ratować zwierzęta i szybciej odnajdywać zaginione pupile.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- FAB -->
+      <button class="fab" onclick="openReportModal()">
+        <span>⚠️</span>
+        <span>Z G Ł O Ś</span>
+      </button>
+    </div>
+
+    <!-- HEALTH SCREEN -->
+    <div id="screen-health" class="screen">
+      <div class="px-4 pt-2 pb-24 space-y-3 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100 flex items-center gap-3">
+          <div class="w-14 h-14 rounded-2xl bg-amber-100 flex items-center justify-center text-3xl">🐕</div>
+          <div class="flex-1">
+            <div class="text-xs font-semibold text-amber-600 uppercase tracking-wide">Profil pupila</div>
+            <div class="text-base font-bold text-slate-900">Reksio</div>
+            <div class="text-[11px] text-slate-500">Pies • mieszaniec • numer chipa: 1234 5678 9012</div>
+          </div>
+          <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-100">Zarejestrowany</span>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-emerald-200 border-l-4">
+          <div class="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Szczepienia</div>
+          <div class="flex items-center justify-between mt-1">
+            <div>
+              <div class="text-sm font-bold text-slate-900">Wścieklizna</div>
+              <div class="text-[11px] text-slate-500">Ostatnie szczepienie: <span class="font-semibold">15.02.2025</span></div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] text-red-500 font-semibold">Termin mija za 15 dni</div>
+              <button class="mt-1 text-[11px] text-blue-600 font-semibold underline">Umów wizytę</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-semibold text-blue-600 uppercase tracking-wide">Moja przychodnia</div>
+              <div class="text-sm font-bold text-slate-900">Lecznica VET-MED</div>
+            </div>
+            <span class="badge bg-blue-50 text-blue-700 border border-blue-100">Przypisana</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mb-2">
+            ul. Kwiatowa 5, 02-000 Miasto • czynne dziś do 20:00
+          </div>
+          <div class="flex gap-2">
+            <button class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 rounded-xl">
+              Zadzwoń do kliniki
+            </button>
+            <button class="flex-1 bg-slate-100 hover:bg-slate-200 text-xs font-semibold py-2 rounded-xl">
+              Zmień przychodnię
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs font-semibold text-slate-600 uppercase tracking-wide">Historia badań</div>
+            <button class="text-[11px] text-blue-600 font-semibold underline">Dodaj wpis</button>
+          </div>
+          <ul class="text-xs space-y-2">
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Badanie krwi</span>
+              <span class="text-slate-400">10.10.2025</span>
+            </li>
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Kontrola wagi</span>
+              <span class="text-slate-400">01.09.2025</span>
+            </li>
+            <li class="flex justify-between pb-1">
+              <span>USG jamy brzusznej</span>
+              <span class="text-slate-400">15.06.2025</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-100 rounded-2xl p-3 text-xs text-slate-700 flex gap-2">
+          <div class="text-xl">💡</div>
+          <div>
+            <div class="font-semibold text-amber-900 mb-1">Cyfrowa książeczka zdrowia</div>
+            <p>
+              W pełnej wersji aplikacji dane o szczepieniach, badaniach i przychodniach mogą być synchronizowane
+              z systemami weterynaryjnymi oraz przypomnieniami push.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VET / SERVICES SCREEN -->
+    <div id="screen-vet" class="screen">
+      <div class="px-4 pt-2 pb-24 space-y-3 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-semibold text-rose-600 uppercase tracking-wide">Panel alarmowy</div>
+              <div class="text-sm font-bold text-slate-900">Zgłoszenia krytyczne</div>
+            </div>
+            <span class="badge bg-rose-50 text-rose-700 border border-rose-100">Tryb demo</span>
+          </div>
+          <ul id="emergencyList" class="text-xs space-y-2">
+            <!-- Wypełniane dynamicznie -->
+          </ul>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow-sm p-3 border border-slate-100">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-semibold text-blue-600 uppercase tracking-wide">Weterynarze</div>
+              <div class="text-sm font-bold text-slate-900">Przykładowe placówki</div>
+            </div>
+          </div>
+          <ul class="text-xs space-y-2">
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Lecznica VET-MED, ul. Kwiatowa 5</span>
+              <span class="text-emerald-600 font-semibold">DYŻUR</span>
+            </li>
+            <li class="flex justify-between border-b border-slate-100 pb-1">
+              <span>Klinika Zwierzęca "Pod Łapą"</span>
+              <span class="text-slate-400">do 18:00</span>
+            </li>
+            <li class="flex justify-between pb-1">
+              <span>Całodobowa Klinika 24/7</span>
+              <span class="text-emerald-600 font-semibold">24/7</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="bg-slate-900 rounded-2xl shadow-sm p-3 text-xs text-slate-100">
+          <div class="flex items-center justify-between mb-1">
+            <div class="font-semibold text-slate-50">System ostrzegania</div>
+            <span class="badge bg-slate-800 text-amber-300 border border-slate-700">Koncepcja</span>
+          </div>
+          <p class="mb-1">
+            W pełnej wersji aplikacji zgłoszenia o potrąconych zwierzętach wysyłają automatyczne e-maile do
+            dyżurujących weterynarzy. Jeśli nikt nie podejmie zgłoszenia w określonym czasie, powiadamiane są
+            służby miejskie.
+          </p>
+          <p class="italic text-[11px] text-slate-300">
+            Ten ekran pokazuje, jak mogłoby wyglądać centrum zarządzania interwencjami w skali miasta lub kraju.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- REPORT MODAL -->
+    <div id="reportModal" class="modal-backdrop">
+      <div class="modal-sheet">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Nowe zgłoszenie</div>
+            <div class="text-sm font-bold text-slate-900">Co chcesz zgłosić?</div>
+          </div>
+          <button class="text-xs text-slate-400 hover:text-slate-600" onclick="closeReportModal()">Zamknij ✕</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-xs mb-3">
+          <button class="bg-slate-50 hover:bg-blue-50 border border-slate-200 rounded-xl p-2 flex flex-col items-start gap-1"
+                  onclick="openForm('found')">
+            <div class="flex items-center gap-1">
+              <span class="text-lg">🐾</span>
+              <span class="font-semibold text-slate-900">Znalazłem</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Znalezione zwierzę domowe lub podejrzenie zagubienia.</p>
+          </button>
+
+          <button class="bg-slate-50 hover:bg-emerald-50 border border-slate-200 rounded-xl p-2 flex flex-col items-start gap-1"
+                  onclick="openForm('seen')">
+            <div class="flex items-center gap-1">
+              <span class="text-lg">🌲</span>
+              <span class="font-semibold text-slate-900">Widziałem</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Dzikie zwierzęta: dziki, sarny, lisy.</p>
+          </button>
+
+          <button class="bg-slate-50 hover:bg-rose-50 border border-slate-200 rounded-xl p-2 flex flex-col items-start gap-1"
+                  onclick="openForm('injured')">
+            <div class="flex items-center gap-1">
+              <span class="text-lg">🚨</span>
+              <span class="font-semibold text-slate-900">Potrącone</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Zdarzenie drogowe, zwierzę w niebezpieczeństwie.</p>
+          </button>
+
+          <button class="bg-slate-50 hover:bg-amber-50 border border-slate-200 rounded-xl p-2 flex flex-col items-start gap-1"
+                  onclick="openForm('lost')">
+            <div class="flex items-center gap-1">
+              <span class="text-lg">😢</span>
+              <span class="font-semibold text-slate-900">Uciekło mi</span>
+            </div>
+            <p class="text-[11px] text-slate-500">Zaginiony pupil – powiadom innych w okolicy.</p>
+          </button>
+
+          <button class="bg-slate-50 hover:bg-amber-100 border border-slate-200 rounded-xl p-2 flex flex-col items-start gap-1 col-span-2"
+                  onclick="openForm('communityCat')">
+            <div class="flex items-center gap-1">
+              <span class="text-lg">🐈</span>
+              <span class="font-semibold text-slate-900">Kot wolno żyjący</span>
+            </div>
+            <p class="text-[11px] text-slate-500">
+              Zgłoś kolonię kotów, sprawdź czy ktoś je dokarmia, przypisz opiekuna społecznego.
+            </p>
+          </button>
+        </div>
+
+        <!-- Dynamic form container -->
+        <div id="formContainer" class="space-y-2 text-xs"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  // --- STATE (symulacja backendu) ---
+  const emergencyReports = [];
+  const wildReports = [];
+  const communityCats = [];
+  const lostPets = [];
+  const foundPets = [];
+
+  let map;
+  let quickSpecies = 'Dzik';
+
+  // --- INIT ---
+  document.addEventListener('DOMContentLoaded', () => {
+    initTabs();
+    initMap();
+    initQuickRange();
+    renderEmergencyList();
+  });
+
+  function initTabs() {
+    const tabMap = document.getElementById('tab-map');
+    const tabHealth = document.getElementById('tab-health');
+    const tabVet = document.getElementById('tab-vet');
+
+    const screenMap = document.getElementById('screen-map');
+    const screenHealth = document.getElementById('screen-health');
+    const screenVet = document.getElementById('screen-vet');
+
+    tabMap.addEventListener('click', () => {
+      tabMap.classList.add('pill-active');
+      tabHealth.classList.remove('pill-active');
+      tabVet.classList.remove('pill-active');
+      screenMap.classList.add('screen-active');
+      screenHealth.classList.remove('screen-active');
+      screenVet.classList.remove('screen-active');
+    });
+
+    tabHealth.addEventListener('click', () => {
+      tabHealth.classList.add('pill-active');
+      tabMap.classList.remove('pill-active');
+      tabVet.classList.remove('pill-active');
+      screenHealth.classList.add('screen-active');
+      screenMap.classList.remove('screen-active');
+      screenVet.classList.remove('screen-active');
+    });
+
+    tabVet.addEventListener('click', () => {
+      tabVet.classList.add('pill-active');
+      tabMap.classList.remove('pill-active');
+      tabHealth.classList.remove('pill-active');
+      screenVet.classList.add('screen-active');
+      screenMap.classList.remove('screen-active');
+      screenHealth.classList.remove('screen-active');
+    });
+  }
+
+  function initMap() {
+    map = L.map('map').setView([52.2297, 21.0122], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    // przykładowe markery
+    L.circleMarker([52.2297, 21.0122], {
+      radius: 8,
+      color: '#ef4444',
+      fillColor: '#ef4444',
+      fillOpacity: 0.8
+    }).addTo(map).bindPopup('Potrącone zwierzę – zgłoszenie demo');
+
+    L.circleMarker([52.232, 21.01], {
+      radius: 7,
+      color: '#2563eb',
+      fillColor: '#2563eb',
+      fillOpacity: 0.8
+    }).addTo(map).bindPopup('Zaginiony pies – zgłoszenie demo');
+
+    L.circleMarker([52.227, 21.02], {
+      radius: 7,
+      color: '#22c55e',
+      fillColor: '#22c55e',
+      fillOpacity: 0.8
+    }).addTo(map).bindPopup('Stado dzików – zgłoszenie demo');
+  }
+
+  function initQuickRange() {
+    const range = document.getElementById('quickCount');
+    const label = document.getElementById('quickCountLabel');
+    const update = () => {
+      const v = parseInt(range.value, 10);
+      label.textContent = v + ' ' + (v === 1 ? 'osobnik' : 'osobniki');
+    };
+    range.addEventListener('input', update);
+    update();
+  }
+
+  function selectQuickSpecies(species) {
+    quickSpecies = species;
+  }
+
+  function submitQuickWildReport() {
+    const count = parseInt(document.getElementById('quickCount').value, 10);
+    wildReports.push({
+      species: quickSpecies,
+      count,
+      time: new Date().toISOString()
+    });
+    alert(`Dziękujemy! Zgłoszono: ${quickSpecies}, liczba: ${count}. (tryb demo – dane zapisane lokalnie)`);
+  }
+
+  // --- MODAL ---
+  function openReportModal() {
+    document.getElementById('reportModal').classList.add('active');
+    document.getElementById('formContainer').innerHTML = '';
+  }
+
+  function closeReportModal() {
+    document.getElementById('reportModal').classList.remove('active');
+    document.getElementById('formContainer').innerHTML = '';
+  }
+
+  function openForm(type) {
+    const container = document.getElementById('formContainer');
+    container.innerHTML = '';
+
+    if (type === 'found') {
+      container.innerHTML = `
+        <div class="border-t border-slate-200 pt-2 mt-1">
+          <div class="text-xs font-semibold text-slate-600 mb-1">Znalazłem zwierzę</div>
+          <label class="block text-[11px] text-slate-500 mb-1">Gatunek</label>
+          <select id="foundSpecies" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2">
+            <option>Pies</option>
+            <option>Kot</option>
+            <option>Inne</option>
+          </select>
+          <label class="block text-[11px] text-slate-500 mb-1">Opis sytuacji</label>
+          <textarea id="foundDesc" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2" rows="2"
+            placeholder="Gdzie się znajduje, czy ma obrożę, czy wygląda na przestraszone..."></textarea>
+          <button class="w-full bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 rounded-xl"
+            onclick="submitFound()">
+            Wyślij zgłoszenie znalezienia
+          </button>
+        </div>
+      `;
+    }
+
+    if (type === 'seen') {
+      container.innerHTML = `
+        <div class="border-t border-slate-200 pt-2 mt-1">
+          <div class="text-xs font-semibold text-slate-600 mb-1">Widziałem dzikie zwierzę</div>
+          <label class="block text-[11px] text-slate-500 mb-1">Gatunek</label>
+          <select id="seenSpecies" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2">
+            <option>Dziki</option>
+            <option>Sarny</option>
+            <option>Lis</option>
+            <option>Inne</option>
+          </select>
+          <label class="block text-[11px] text-slate-500 mb-1">Liczba osobników</label>
+          <input id="seenCount" type="range" min="1" max="20" value="3" class="w-full mb-1" />
+          <div id="seenCountLabel" class="text-[11px] text-slate-600 mb-2">3 osobniki</div>
+          <label class="block text-[11px] text-slate-500 mb-1">Opis / kierunek przemieszczania (opcjonalnie)</label>
+          <textarea id="seenDesc" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2" rows="2"
+            placeholder="Np. przebiegły przez drogę w stronę lasu..."></textarea>
+          <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 rounded-xl"
+            onclick="submitSeen()">
+            Wyślij zgłoszenie dzikich zwierząt
+          </button>
+        </div>
+      `;
+      const range = document.getElementById('seenCount');
+      const label = document.getElementById('seenCountLabel');
+      const update = () => {
+        const v = parseInt(range.value, 10);
+        label.textContent = v + ' ' + (v === 1 ? 'osobnik' : 'osobniki');
+      };
+      range.addEventListener('input', update);
+      update();
+    }
+
+    if (type === 'injured') {
+      container.innerHTML = `
+        <div class="border-t border-slate-200 pt-2 mt-1">
+          <div class="text-xs font-semibold text-rose-600 mb-1">Potrącone zwierzę – tryb alarmowy</div>
+          <label class="block text-[11px] text-slate-500 mb-1">Gatunek</label>
+          <select id="injuredSpecies" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2">
+            <option>Pies</option>
+            <option>Kot</option>
+            <option>Dzikie (np. sarna, dzik)</option>
+          </select>
+          <label class="block text-[11px] text-slate-500 mb-1">Stan zwierzęcia</label>
+          <select id="injuredState" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2">
+            <option>Żyje, rusza się</option>
+            <option>Nie rusza się</option>
+            <option>Nie wiem</option>
+          </select>
+          <label class="block text-[11px] text-slate-500 mb-1">Opis sytuacji</label>
+          <textarea id="injuredDesc" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2" rows="2"
+            placeholder="Np. leży przy poboczu, pas ruchu, widoczność, inne zagrożenia..."></textarea>
+          <button class="w-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold py-2 rounded-xl"
+            onclick="submitInjured()">
+            Wyślij zgłoszenie alarmowe (symulacja)
+          </button>
+          <p class="mt-1 text-[10px] text-slate-500 italic">
+            W pełnej wersji aplikacji w tym momencie wysyłany byłby e-mail do dyżurujących weterynarzy,
+            a po braku reakcji – powiadomienie do służb miejskich.
+          </p>
+        </div>
+      `;
+    }
+
+    if (type === 'lost') {
+      container.innerHTML = `
+        <div class="border-t border-slate-200 pt-2 mt-1">
+          <div class="text-xs font-semibold text-amber-600 mb-1">Uciekło mi zwierzę</div>
+          <label class="block text-[11px] text-slate-500 mb-1">Imię pupila</label>
+          <input id="lostName" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2"
+            placeholder="Np. Reksio" />
+          <label class="block text-[11px] text-slate-500 mb-1">Gatunek</label>
+          <select id="lostSpecies" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2">
+            <option>Pies</option>
+            <option>Kot</option>
+            <option>Inne</option>
+          </select>
+          <label class="block text-[11px] text-slate-500 mb-1">Numer chipa (opcjonalnie)</label>
+          <input id="lostChip" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2"
+            placeholder="1234 5678 9012" />
+          <label class="block text-[11px] text-slate-500 mb-1">Ostatnia lokalizacja (opis)</label>
+          <textarea id="lostDesc" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2" rows="2"
+            placeholder="Np. wybiegł z podwórka w stronę parku..."></textarea>
+          <button class="w-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold py-2 rounded-xl"
+            onclick="submitLost()">
+            Zgłoś zaginionego pupila
+          </button>
+        </div>
+      `;
+    }
+
+    if (type === 'communityCat') {
+      container.innerHTML = `
+        <div class="border-t border-slate-200 pt-2 mt-1">
+          <div class="text-xs font-semibold text-amber-700 mb-1">Kot wolno żyjący / kolonia kotów</div>
+          <label class="block text-[11px] text-slate-500 mb-1">Liczba kotów</label>
+          <input id="catCount" type="range" min="1" max="20" value="4" class="w-full mb-1" />
+          <div id="catCountLabel" class="text-[11px] text-slate-600 mb-2">4 koty</div>
+
+          <div class="flex items-center gap-2 mb-2">
+            <label class="text-[11px] text-slate-500">Czy są młode (kocięta)?</label>
+            <select id="catYoung" class="border border-slate-200 rounded-lg px-2 py-1 text-[11px]">
+              <option>Nie wiem</option>
+              <option>Tak</option>
+              <option>Nie</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-2 mb-2">
+            <label class="text-[11px] text-slate-500">Czy ktoś je dokarmia?</label>
+            <select id="catFed" class="border border-slate-200 rounded-lg px-2 py-1 text-[11px]">
+              <option>Nie wiem</option>
+              <option>Tak</option>
+              <option>Nie</option>
+            </select>
+          </div>
+
+          <label class="block text-[11px] text-slate-500 mb-1">Jeśli tak – kto?</label>
+          <input id="catCaretaker" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2"
+            placeholder="Np. Pani Anna z bloku 12" />
+
+          <label class="block text-[11px] text-slate-500 mb-1">Dodatkowe informacje</label>
+          <textarea id="catDesc" class="w-full border border-slate-200 rounded-lg px-2 py-1.5 text-xs mb-2" rows="2"
+            placeholder="Np. mają budkę, miski, są oswojone / boją się ludzi..."></textarea>
+
+          <button class="w-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold py-2 rounded-xl"
+            onclick="submitCommunityCat()">
+            Zgłoś kolonię kotów
+          </button>
+        </div>
+      `;
+      const range = document.getElementById('catCount');
+      const label = document.getElementById('catCountLabel');
+      const update = () => {
+        const v = parseInt(range.value, 10);
+        label.textContent = v + ' ' + (v === 1 ? 'kot' : (v < 5 ? 'koty' : 'kotów'));
+      };
+      range.addEventListener('input', update);
+      update();
+    }
+  }
+
+  // --- SUBMIT HANDLERS (symulacja backendu) ---
+  function submitFound() {
+    const species = document.getElementById('foundSpecies').value;
+    const desc = document.getElementById('foundDesc').value.trim();
+    foundPets.push({ species, desc, time: new Date().toISOString() });
+    alert('Dziękujemy za zgłoszenie znalezionego zwierzęcia (tryb demo – zapis lokalny).');
+    closeReportModal();
+  }
+
+  function submitSeen() {
+    const species = document.getElementById('seenSpecies').value;
+    const count = parseInt(document.getElementById('seenCount').value, 10);
+    const desc = document.getElementById('seenDesc').value.trim();
+    wildReports.push({ species, count, desc, time: new Date().toISOString() });
+    alert('Dziękujemy za zgłoszenie dzikich zwierząt (tryb demo – zapis lokalny).');
+    closeReportModal();
+  }
+
+  function submitInjured() {
+    const species = document.getElementById('injuredSpecies').value;
+    const state = document.getElementById('injuredState').value;
+    const desc = document.getElementById('injuredDesc').value.trim();
+    const report = {
+      species,
+      state,
+      desc,
+      time: new Date().toISOString()
+    };
+    emergencyReports.push(report);
+    renderEmergencyList();
+    alert('Zgłoszenie alarmowe zapisane (symulacja wysłania e-maila do weterynarzy).');
+    closeReportModal();
+  }
+
+  function submitLost() {
+    const name = document.getElementById('lostName').value.trim();
+    const species = document.getElementById('lostSpecies').value;
+    const chip = document.getElementById('lostChip').value.trim();
+    const desc = document.getElementById('lostDesc').value.trim();
+    lostPets.push({ name, species, chip, desc, time: new Date().toISOString() });
+    alert('Zgłoszono zaginionego pupila (tryb demo – powiadomienia lokalne).');
+    closeReportModal();
+  }
+
+  function submitCommunityCat() {
+    const count = parseInt(document.getElementById('catCount').value, 10);
+    const young = document.getElementById('catYoung').value;
+    const fed = document.getElementById('catFed').value;
+    const caretaker = document.getElementById('catCaretaker').value.trim();
+    const desc = document.getElementById('catDesc').value.trim();
+    communityCats.push({ count, young, fed, caretaker, desc, time: new Date().toISOString() });
+    alert('Dziękujemy za zgłoszenie kotów wolno żyjących (tryb demo – zapis lokalny).');
+    closeReportModal();
+  }
+
+  function renderEmergencyList() {
+    const list = document.getElementById('emergencyList');
+    if (!list) return;
+    if (emergencyReports.length === 0) {
+      list.innerHTML = `
+        <li class="text-[11px] text-slate-500">
+          Brak zgłoszeń alarmowych w trybie demo. Dodaj zgłoszenie z poziomu przycisku <strong>ZGŁOŚ → Potrącone</strong>.
+        </li>
+      `;
+      return;
+    }
+    list.innerHTML = emergencyReports
+      .slice()
+      .reverse()
+      .map((r, idx) => `
+        <li class="border-b border-slate-100 pb-1 last:border-0 last:pb-0">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-rose-600">#${emergencyReports.length - idx}</span>
+            <span class="text-[10px] text-slate-400">${new Date(r.time).toLocaleTimeString()}</span>
+          </div>
+          <div class="text-[11px] text-slate-800">
+            ${r.species} – ${r.state}
+          </div>
+          <div class="text-[11px] text-slate-500">
+            ${r.desc || 'Brak opisu.'}
+          </div>
+        </li>
+      `)
+      .join('');
+  }
+</script>
+
+</body>
+</html>
